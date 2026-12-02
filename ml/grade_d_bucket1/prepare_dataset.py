@@ -18,6 +18,15 @@ EXCLUSIONS = {
     "basket/20261201T182709_377246Z.png": "tiny_target",
     "Phone_bucket/photo_2026-12-01_19-47-11.jpg": "mirror_reflection",
 }
+# Manually reviewed xyxy boxes for the new low-light Coral captures.
+MANUAL_REVIEWED_BOXES = {
+    "basket/20261202T170407_736907Z.png": (112, 180, 150, 228),
+    "basket/20261202T170439_671244Z.png": (134, 230, 194, 299),
+    "basket/20261202T170449_035524Z.png": (174, 201, 228, 245),
+    "basket/20261202T170458_697205Z.png": (151, 181, 183, 214),
+    "basket/20261202T170518_263004Z.png": (149, 158, 177, 192),
+    "basket/20261202T170536_631538Z.png": (134, 166, 164, 203),
+}
 INPUT_GROUPS = (
     ("basket", "coral", "basket1"),
     ("Phone_bucket", "phone", "basket1"),
@@ -124,7 +133,8 @@ def read_verified_files():
         return {
             row["raw_file"]
             for row in csv.DictReader(source)
-            if row["annotation_status"] == "human_verified_box"
+            if row["annotation_status"]
+            in {"human_verified_box", "assistant_reviewed_box"}
         }
 
 
@@ -161,7 +171,10 @@ def main():
             manifest_rows.append(row)
             continue
 
-        box = find_red_candidate(image) if label == "basket1" else None
+        manual_reviewed = raw_file in MANUAL_REVIEWED_BOXES
+        box = MANUAL_REVIEWED_BOXES.get(raw_file)
+        if label == "basket1" and box is None:
+            box = find_red_candidate(image)
         if label == "basket1":
             if box is None:
                 missing_candidates.append(raw_file)
@@ -170,7 +183,7 @@ def main():
                 continue
             x0, y0, x1, y1 = box
             box_width, box_height = x1 - x0 + 1, y1 - y0 + 1
-            if raw_file not in verified_files:
+            if raw_file not in verified_files and not manual_reviewed:
                 row.update(
                     {
                         "bbox_x": x0,
@@ -217,7 +230,11 @@ def main():
                     "bbox_y": y0,
                     "bbox_width": box_width,
                     "bbox_height": box_height,
-                    "annotation_status": "human_verified_box",
+                    "annotation_status": (
+                        "assistant_reviewed_box"
+                        if manual_reviewed
+                        else "human_verified_box"
+                    ),
                 }
             )
             annotations.append(
@@ -230,8 +247,13 @@ def main():
                     "segmentation": [],
                     "iscrowd": 0,
                     "attributes": {
-                        "method": "red-color component",
-                        "human_verified": True,
+                        "method": (
+                            "manual visual review"
+                            if manual_reviewed
+                            else "red-color component"
+                        ),
+                        "human_verified": not manual_reviewed,
+                        "assistant_reviewed": manual_reviewed,
                         "human_review_required": False,
                     },
                 }
@@ -259,9 +281,9 @@ def main():
     coco = {
         "info": {
             "description": (
-                "Basket1 boxes generated from red-color segmentation and "
-                "confirmed by the user against the review sheet. Excluded "
-                "images are listed in manifest_rebuilt.csv."
+                "Basket1 boxes include red-color candidates confirmed by "
+                "review and manually reviewed overrides. Excluded images "
+                "are listed in manifest_rebuilt.csv."
             )
         },
         "licenses": [],

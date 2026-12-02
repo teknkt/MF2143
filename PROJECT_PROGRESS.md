@@ -1,13 +1,13 @@
 # MF2143 Project Progress
 
-**Status date:** 1 December 2026
+**Status date:** 2 December 2026
 
 **Platform:** Coral Dev Board Micro and XRP robot
 
-**Current focus:** Grade D, automatic basket-1 pickup
+**Current focus:** Grade C pressure-plate detection
 
-This report records project work completed so far. It does not claim that the
-Grade D model or end-to-end robot behavior is finished.
+This report records completed work without claiming the end-to-end Grade D task
+is finished.
 
 ## Completed and prepared work
 
@@ -15,50 +15,74 @@ Grade D model or end-to-end robot behavior is finished.
 
 - The existing Coral keyword-spotting source and model are preserved in
   `ml/grade_e_kws/deployment/`.
-- The current model outputs `left`, `right`, `go`, `down`, and `unknown`.
-- The exact training-data provenance for the deployed model has not yet been
-  confirmed. `down` and `unknown` should not trigger robot movement.
+- The app has been flashed and serial output confirmed predictions for
+  `left`, `right`, `go`, `down`, and `unknown`.
+- The deployed model's exact training-data provenance has not been confirmed.
+  `down` and `unknown` should not trigger robot movement.
 
 ### Grade D basket image dataset
 
-- A capture utility has been prepared to request 324×324 RGB frames from the
-  Coral camera RPC example and save basket/background labels with a manifest.
-- The local source data contains 23 Coral basket images, 22 Coral background
-  images, and 16 phone basket images.
-- Candidate boxes were generated from the basket's red color and checked
-  visually. Three very small Coral targets and one phone image with a mirror
-  reflection were excluded from the prepared dataset.
-- The current prepared set contains 20 Coral basket images, 15 phone basket
-  images, and 22 Coral backgrounds. Phone images are supplementary; they are
-  not a substitute for a Coral-camera test set.
-- Image normalization and reviewed COCO annotations are generated locally by
-  `ml/grade_d_bucket1/prepare_dataset.py`.
+- A capture utility requests Coral-camera frames and saves labeled images with
+  a manifest. It supports both the camera-streaming RPC and the detector RPC.
+- The reviewed training source contains 63 images: 41 basket examples and 22
+  backgrounds. Phone images are supplementary, not a substitute for a
+  Coral-camera test set.
+- Candidate boxes were generated from the basket's red color, checked
+  visually, and manually corrected where required. Reviewed box provenance is
+  recorded in the COCO annotations; excluded images remain untouched.
+- The training bundle is split into 45 train, 9 validation, and 9 preliminary
+  holdout images. A separate set of 11 basket and 10 background Coral images
+  is kept out of training for final evaluation.
+- Raw images and generated dataset files remain ignored by Git.
 
-Raw images and generated dataset files are ignored by Git. This report and the
-preparation tools do not publish those photos.
+### Basket detector training and deployment
+
+- The Coral-compatible TF1 SSD MobileNet V2 detector was fine-tuned locally in
+  Docker. The baseline checkpoint is preserved.
+- An additional 200-step fine-tune used training-only brightness, contrast,
+  saturation, crop, and horizontal-flip augmentation.
+- On the 9-image validation split, the augmented run measured mAP@0.50 = 0.702
+  and overall mAP = 0.487. The previous fine-tune measured 0.748 and 0.387,
+  respectively. These small-split results are mixed and do not establish a
+  reliability improvement.
+- The augmented model was exported to TFLite and compiled for Edge TPU; 98 of
+  99 operations run on the TPU, with post-processing on the CPU.
+- The detector firmware supports the model's UINT8 post-processing inputs via
+  the project TFLite Micro kernel patch.
+- Continuous detector firmware captures and runs inference approximately once
+  per second, prints `No detection` when nothing passes its threshold, and
+  keeps the camera RPC available.
+- The latest user-reported `picocom` output shows repeated detections with
+  scores around 0.50–0.88 interspersed with `No detection`. This confirms that
+  continuous inference is running on the board; it is a smoke test, not a
+  measured accuracy evaluation.
 
 ## Not completed yet
 
-- No Grade D detector has been trained or evaluated.
-- A separate Coral-only train/validation/test split has not been created.
-- Basket-handle orientation detection is not implemented. It is only needed if
-  the pickup mechanism requires a particular handle-facing approach.
-- Coral-to-XRP control, visual steering, and automatic pickup have not been
-  integrated or demonstrated as an end-to-end Grade D task.
+- The separate Coral-camera test set has not yet been evaluated or scored for
+  false positives and missed detections. Further basket fine-tuning is
+  postponed while work moves to the next detector.
+- Pressure-plate and overhead-arrow detectors have not yet been trained.
+- Basket-handle orientation detection is not implemented. It is only needed
+  if the pickup mechanism requires a particular handle-facing approach.
+- Coral-to-XRP control, visual steering, automatic pickup, and return-to-line
+  behavior have not been integrated or demonstrated as an end-to-end Grade D
+  task.
+- Grades C, B, and A have not been implemented.
 - The existing Grade E baseline's training provenance and complete project
   behavior still need to be verified against the assignment requirements.
 
 ## Next steps
 
-1. Confirm how the robot physically picks up the basket and whether handle
-   orientation matters.
-2. Create a held-out test set from Coral images captured in a separate session;
-   keep near-duplicate frames together to avoid data leakage.
-3. Train a small baseline using the reviewed project data and a compatible
-   pretrained model if the Coral deployment pipeline supports it. Evaluate
-   using Coral images, not phone images.
-4. If the detector is reliable, use the basket's image center to steer the XRP
-   toward it, then use a suitable range/proximity measurement to control the
-   final approach.
-5. Integrate and test the pickup behavior and Coral-to-XRP communication while
-   preserving the working Grade E baseline.
+1. Capture and annotate pressure-plate images using the Coral camera, including
+   the colored A4 marker at multiple approach distances and angles, plus
+   negative floor/line scenes.
+2. Train and validate a pressure-plate detector on a separate held-out set.
+   Keep the working basket detector unchanged as the fallback.
+3. Implement the Grade C sequence: detect and approach the pressure plate,
+   remain on it for 3–5 seconds, then return to the line.
+4. After the pressure-plate stage works, collect data for and detect the
+   overhead arrow sign used to exit the room.
+5. Integrate the detections with XRP control and the basket pickup state
+   machine; evaluate the basket model on its untouched test set before claiming
+   a final accuracy result.

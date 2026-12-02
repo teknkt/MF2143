@@ -1,0 +1,175 @@
+diff --git a/tensorflow/lite/micro/kernels/detection_postprocess.cc b/tensorflow/lite/micro/kernels/detection_postprocess.cc
+index 326d87b5..dc7260aa 100644
+--- a/tensorflow/lite/micro/kernels/detection_postprocess.cc
++++ b/tensorflow/lite/micro/kernels/detection_postprocess.cc
+@@ -231,7 +231,7 @@ class Dequantizer {
+  public:
+   Dequantizer(int zero_point, float scale)
+       : zero_point_(zero_point), scale_(scale) {}
+-  float operator()(uint8_t x) {
++  float operator()(uint8_t x) const {
+     return (static_cast<float>(x) - zero_point_) * scale_;
+   }
+ 
+@@ -240,6 +240,32 @@ class Dequantizer {
+   int zero_point_;
+   float scale_;
+ };
+ 
++bool ReadCenterSizeEncoding(const TfLiteEvalTensor* tensor, int offset,
++                            TfLiteQuantizationParams quantization,
++                            CenterSizeEncoding* encoding) {
++  switch (tensor->type) {
++    case kTfLiteFloat32: {
++      const float* values =
++          tflite::micro::GetTensorData<float>(tensor) + offset;
++      *encoding = *reinterpret_cast<const CenterSizeEncoding*>(values);
++      return true;
++    }
++    case kTfLiteUInt8: {
++      if (quantization.scale <= 0.0f) return false;
++      const uint8_t* values =
++          tflite::micro::GetTensorData<uint8_t>(tensor) + offset;
++      const Dequantizer dequantize(quantization.zero_point, quantization.scale);
++      *encoding = CenterSizeEncoding{dequantize(values[0]),
++                                     dequantize(values[1]),
++                                     dequantize(values[2]),
++                                     dequantize(values[3])};
++      return true;
++    }
++    default:
++      return false;
++  }
++}
++
+ template <class T>
+ T ReInterpretTensor(const TfLiteEvalTensor* tensor) {
+@@ -268,22 +294,14 @@ TfLiteStatus DecodeCenterSizeBoxes(TfLiteContext* context, TfLiteNode* node,
+   CenterSizeEncoding scale_values = op_data->scale_values;
+   CenterSizeEncoding anchor;
+   for (int idx = 0; idx < num_boxes; ++idx) {
+-    switch (input_box_encodings->type) {
+-        // Float
+-      case kTfLiteFloat32: {
+-        // Please see DequantizeBoxEncodings function for the support detail.
+-        const int box_encoding_idx = idx * input_box_encodings->dims->data[2];
+-        const float* boxes = &(tflite::micro::GetTensorData<float>(
+-            input_box_encodings)[box_encoding_idx]);
+-        box_centersize = *reinterpret_cast<const CenterSizeEncoding*>(boxes);
+-        anchor =
+-            ReInterpretTensor<const CenterSizeEncoding*>(input_anchors)[idx];
+-        break;
+-      }
+-      default:
+-        // Unsupported type.
+-        return kTfLiteError;
+-    }
++    const int box_encoding_idx = idx * input_box_encodings->dims->data[2];
++    TF_LITE_ENSURE(
++        context,
++        ReadCenterSizeEncoding(input_box_encodings, box_encoding_idx,
++                               op_data->input_box_encodings, &box_centersize));
++    TF_LITE_ENSURE(
++        context, ReadCenterSizeEncoding(input_anchors, idx * kNumCoordBox,
++                                        op_data->input_anchors, &anchor));
+ 
+     float ycenter = static_cast<float>(static_cast<double>(box_centersize.y) /
+                                            static_cast<double>(scale_values.y) *
+@@ -758,6 +776,22 @@ TfLiteStatus NonMaxSuppressionMultiClass(TfLiteContext* context,
+     case kTfLiteFloat32:
+       scores = tflite::micro::GetTensorData<float>(input_class_predictions);
+       break;
++    case kTfLiteUInt8: {
++      const int num_scores = input_class_predictions->dims->data[0] *
++                             input_class_predictions->dims->data[1] *
++                             input_class_predictions->dims->data[2];
++      const uint8_t* quantized_scores =
++          tflite::micro::GetTensorData<uint8_t>(input_class_predictions);
++      float* dequantized_scores = reinterpret_cast<float*>(
++          context->GetScratchBuffer(context, op_data->scores_idx));
++      const Dequantizer dequantize(op_data->input_class_predictions.zero_point,
++                                   op_data->input_class_predictions.scale);
++      for (int i = 0; i < num_scores; ++i) {
++        dequantized_scores[i] = dequantize(quantized_scores[i]);
++      }
++      scores = dequantized_scores;
++      break;
++    }
+     default:
+       // Unsupported type.
+       return kTfLiteError;
+diff --git a/tensorflow/lite/micro/kernels/detection_postprocess_test.cc b/tensorflow/lite/micro/kernels/detection_postprocess_test.cc
+index c4e18fac..7355c6d3 100644
+--- a/tensorflow/lite/micro/kernels/detection_postprocess_test.cc
++++ b/tensorflow/lite/micro/kernels/detection_postprocess_test.cc
+@@ -20,6 +20,8 @@ limitations under the License.
+ #include "tensorflow/lite/micro/test_helpers.h"
+ #include "tensorflow/lite/micro/testing/micro_test.h"
+ 
++#include <cstdint>
++
+ // See: tensorflow/lite/micro/kernels/detection_postprocess_test/README.md
+ #include "tensorflow/lite/micro/kernels/detection_postprocess_flexbuffers_generated_data.h"
+ 
+@@ -83,7 +85,8 @@ void TestDetectionPostprocess(int* input_dims_data1, const float* input_data1,
+                               int* output_dims_data4, float* output_data4,
+                               const float* golden1, const float* golden2,
+                               const float* golden3, const float* golden4,
+-                              const float tolerance, bool use_regular_nms) {
++                              const float tolerance, bool use_regular_nms,
++                              bool quantized_inputs = false) {
+   TfLiteIntArray* input_dims1 = IntArrayFromInts(input_dims_data1);
+   TfLiteIntArray* input_dims2 = IntArrayFromInts(input_dims_data2);
+   TfLiteIntArray* input_dims3 = IntArrayFromInts(input_dims_data3);
+@@ -97,9 +100,21 @@ void TestDetectionPostprocess(int* input_dims_data1, const float* input_data1,
+   constexpr int tensors_size = inputs_size + outputs_size;
+ 
+   TfLiteTensor tensors[tensors_size];
+-  tensors[0] = CreateTensor(input_data1, input_dims1);
+-  tensors[1] = CreateTensor(input_data2, input_dims2);
+-  tensors[2] = CreateTensor(input_data3, input_dims3);
++  if (quantized_inputs) {
++    uint8_t quantized_data1[24];
++    uint8_t quantized_data2[18];
++    uint8_t quantized_data3[24];
++    tensors[0] = CreateQuantizedTensor(input_data1, quantized_data1,
++                                       input_dims1, 0.1f, 128);
++    tensors[1] = CreateQuantizedTensor(input_data2, quantized_data2,
++                                       input_dims2, 0.01f, 0);
++    tensors[2] = CreateQuantizedTensor(input_data3, quantized_data3,
++                                       input_dims3, 0.5f, 0);
++  } else {
++    tensors[0] = CreateTensor(input_data1, input_dims1);
++    tensors[1] = CreateTensor(input_data2, input_dims2);
++    tensors[2] = CreateTensor(input_data3, input_dims3);
++  }
+   tensors[3] = CreateTensor(output_data1, output_dims1);
+   tensors[4] = CreateTensor(output_data2, output_dims2);
+   tensors[5] = CreateTensor(output_data3, output_dims3);
+@@ -182,6 +197,26 @@ TF_LITE_MICRO_TEST(DetectionPostprocessFloatFastNMS) {
+       /* tolerance */ 0, /* Use regular NMS: */ false);
+ }
+ 
++TF_LITE_MICRO_TEST(DetectionPostprocessUint8FastNMS) {
++  float output_data1[12];
++  float output_data2[3];
++  float output_data3[3];
++  float output_data4[1];
++
++  tflite::testing::TestDetectionPostprocess(
++      tflite::testing::kInputShape1, tflite::testing::kInputData1,
++      tflite::testing::kInputShape2, tflite::testing::kInputData2,
++      tflite::testing::kInputShape3, tflite::testing::kInputData3,
++      tflite::testing::kOutputShape1, output_data1,
++      tflite::testing::kOutputShape2, output_data2,
++      tflite::testing::kOutputShape3, output_data3,
++      tflite::testing::kOutputShape4, output_data4, tflite::testing::kGolden1,
++      tflite::testing::kGolden2, tflite::testing::kGolden3,
++      tflite::testing::kGolden4,
++      /* tolerance */ 1e-5, /* Use regular NMS: */ false,
++      /* quantized inputs: */ true);
++}
++
+ TF_LITE_MICRO_TEST(DetectionPostprocessFloatRegularNMS) {
+   float output_data1[12];
+   float output_data2[3];

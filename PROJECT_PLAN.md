@@ -61,9 +61,14 @@ manual steering.
 
 ### 3. Grade C: pressure plate and room exit
 
-- Add the pressure-plate approach, a 3–5 second wait, and return to the line.
-- Add room navigation to detect the overhead arrow sign, approach the exit, and
-  resume line following after leaving the room.
+- Train and validate an object detector for the colored pressure-plate square
+  printed on A4 paper (approximately 20 × 20 cm), keeping the basket detector
+  as a known-good fallback.
+- Use the pressure-plate detection to leave the line, approach and remain on
+  the plate for 3–5 seconds, then return to the line.
+- After the pressure-plate sequence works, add room navigation to detect the
+  overhead arrow sign, approach the exit, and resume line following after
+  leaving the room.
 
 **Gate:** the added sequence works in order and the robot exits without hitting
 a wall.
