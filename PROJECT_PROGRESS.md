@@ -1,10 +1,11 @@
 # MF2143 Project Progress
 
-**Status date:** 2 December 2026
+**Status date:** 3 December 2026
 
 **Platform:** Coral Dev Board Micro and XRP robot
 
-**Current focus:** Grade C pressure-plate detection
+**Current focus:** Grade E line-following and keyword integration; pressure-plate
+data collection remains the next ML milestone.
 
 This report records completed work without claiming the end-to-end Grade D task
 is finished.
@@ -19,6 +20,13 @@ is finished.
   `left`, `right`, `go`, `down`, and `unknown`.
 - The deployed model's exact training-data provenance has not been confirmed.
   `down` and `unknown` should not trigger robot movement.
+- The Linux USB bridge successfully parsed Coral KWS output and forwarded
+  commands. The first hardware attempt showed no XRP `READY`, `PONG`, or `ACK`
+  response, so end-to-end command reception is not yet verified.
+- The local XRP line-follower script now accepts `PING`, start/stop, and
+  five-second low-speed voice nudges, returning to line following only when
+  the reflectance sensors reacquire the line. The latest version has not yet
+  been uploaded and tested on the XRP.
 
 ### Grade D basket image dataset
 
@@ -65,12 +73,27 @@ is finished.
 - Pressure-plate and overhead-arrow detectors have not yet been trained.
 - Basket-handle orientation detection is not implemented. It is only needed
   if the pickup mechanism requires a particular handle-facing approach.
-- Coral-to-XRP control, visual steering, automatic pickup, and return-to-line
-  behavior have not been integrated or demonstrated as an end-to-end Grade D
+- The updated XRP line follower accepts `PING`, start/stop, and timed manual
+  steering commands in code, but the latest version has not yet been loaded
+  and verified on the board. Visual steering, automatic pickup, and
+  return-to-line behavior have not been demonstrated as an end-to-end Grade D
   task.
 - Grades C, B, and A have not been implemented.
 - The existing Grade E baseline's training provenance and complete project
   behavior still need to be verified against the assignment requirements.
+
+## Tomorrow: 4 December
+
+1. Use the existing `~/.venvs/mf2143-tools/bin/mpremote` workflow to upload
+   the latest `xrp_line_follow_test.py` as `main.py`; do not install another
+   uploader.
+2. Complete reflectance calibration, confirm `READY`, then verify `PING` →
+   `PONG` before starting the motors.
+3. On a short clear track, verify autonomous line following, the `left` /
+   `right` / `go` five-second low-speed overrides, `down` stop, and safe
+   reacquisition. Record what works and any tuning needed.
+4. Once Grade E integration is stable, resume pressure-plate image capture
+   and annotation for the next ML milestone.
 
 ## Next steps
 

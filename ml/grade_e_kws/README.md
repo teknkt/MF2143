@@ -38,5 +38,50 @@ deployed model. Before treating this as the final project model, record the
 training data and provenance or retrain/fine-tune using the project command
 set and presentation-like voice samples, as required by the assignment.
 
+## XRP USB command smoke test
+
+`../../xrp_usb_command_bridge.py` relays the Coral USB console to the XRP USB
+serial port without connecting the boards' GPIO pins. It needs both boards
+connected to the computer and the XRP line-follower script
+`../../xrp_line_follow_test.py` installed as `main.py` and running on the XRP.
+Use the existing `mpremote` environment to copy the script; no additional
+uploader is required. Stop the bridge and close any program using the XRP port
+before copying:
+
+```sh
+~/.venvs/mf2143-tools/bin/mpremote connect /dev/ttyACM1 fs cp \
+  xrp_line_follow_test.py :main.py
+~/.venvs/mf2143-tools/bin/mpremote connect /dev/ttyACM1 soft-reset
+```
+
+Start the bridge while the XRP is waiting for reflectance calibration. Follow
+the prompts in order: both sensors over white, black tape under the left
+sensor, then black tape under the right. Wait for `READY` before sending
+commands. The script discards commands buffered during calibration. Close
+`picocom` or any other program using either serial port before starting the
+bridge.
+
+On Linux, identify the two ports, then start the bridge from the repository
+root, replacing the example port names as needed:
+
+```sh
+ls /dev/ttyACM*
+python3 xrp_usb_command_bridge.py \
+  --coral-port /dev/ttyACM0 \
+  --xrp-port /dev/ttyACM1
+```
+
+Type `PING` in the bridge and confirm the XRP replies `PONG` before testing
+movement. Type `START_FOLLOW` to begin line following; once it is active, Coral
+predictions map to `left`/`right`/`go` low-speed manual nudges for five seconds,
+then line following resumes only if the sensors reacquire the line. `down`
+sends `STOP_FOLLOW`. `unknown` is ignored. The nudges use 2.5 cm/s; test on a
+clear track and keep the XRP button accessible. After `STOP_FOLLOW`, type
+`START_FOLLOW` to resume.
+
+The bridge parsed Coral predictions and forwarded commands during the first
+hardware attempt, but no XRP `READY`, `PONG`, or `ACK` response was observed.
+The latest receiver version remains unverified on hardware.
+
 No raw project voice recordings or dataset files are included in this
 repository.
