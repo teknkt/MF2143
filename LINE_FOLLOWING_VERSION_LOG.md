@@ -21,6 +21,10 @@ that were overwritten are not recoverable from the current Git history.
 
 ## Earlier experiments from the conversation
 
+- **2026-12-03 IMU sweep experiment:** [straight_line_sweep.py](./straight_line_sweep.py) copies the straight-line reference prototype and searches up to 2.5 degrees to either side on line loss, then aligns to detected yaw and verifies the line. Untested; relies on IMU sign, motor response and provisional sensor thresholds.
+
+- **2026-12-03 straight-line reference prototype:** [straight_line_reference.py](./straight_line_reference.py) accepts either sensor on black, records the initial IMU heading, tracks approximate axle position with encoders and yaw, and offers a bounded return-to-start function. It assumes initial physical alignment, requires frequent pose updates during all other movement, and has not been tested on hardware; no wall avoidance is included.
+
 - **Uncertain-state continuation:** [line_follow_fast_poll.py](./line_follow_fast_poll.py) holds the last nonzero motion command when neither side is certain and the difference is within 0.05; it stops after 10 seconds. Other unequal uncertain readings still trigger directional correction. Untested on robot; may move off the line.
 
 - **Gentler adaptation:** User reported adaptive correction was too strong; reduced `BOOST_STEP` from 0.02 to 0.01 in [line_follow_fast_poll.py](./line_follow_fast_poll.py). The preceding 0.02-step version was not saved separately; the parameter can be restored. Untested after adjustment.

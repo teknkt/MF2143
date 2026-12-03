@@ -1,7 +1,7 @@
 add_executable_m7(classify_custom_speech
     classify_custom_speech.cc
     DATA
-    ${CMAKE_CURRENT_LIST_DIR}/model_int8_edgetpu.tflite
+    "${CMAKE_CURRENT_LIST_DIR}/model_int8_edgetpu.tflite>models/model_int8_edgetpu.tflite"
 )
 
 target_link_libraries(classify_custom_speech
