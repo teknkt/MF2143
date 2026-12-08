@@ -1,5 +1,9 @@
 # Grade D basket-1 image collection
 
+The selected trained Edge TPU model and continuous detector firmware are now
+preserved in [deployment/](deployment/README.md). Use that snapshot to restore
+the detector without retraining. Raw data and checkpoints remain ignored.
+
 Grade D requires the robot to recognize basket 1 and perform the pickup
 automatically. Start by collecting images from the Coral Dev Board Micro's
 on-board camera, which is the camera the deployed model will use.
