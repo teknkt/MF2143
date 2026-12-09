@@ -8,11 +8,12 @@ import time
 import serial
 
 
-def build_program(folder):
-    names = ('communication.py', 'line_following.py', 'voice_control.py', 'arm_pickup.py', 'mission.py')
+def build_program(folder, line_version='9dec'):
+    line_module = 'line_follow_9_december.py' if line_version == '9dec' else 'line_following.py'
+    names = ('communication.py', line_module, 'voice_control.py', 'arm_pickup.py', 'mission.py')
     parts = [(folder / name).read_text(encoding='utf-8') for name in names]
     main = (folder / 'main.py').read_text(encoding='utf-8')
-    for line in ('from communication import LineReceiver', 'from line_following import LineFollower',
+    for line in ('from communication import LineReceiver', 'from line_follow_9_december import LineFollower',
                  'from mission import Mission', 'from voice_control import VoiceActions',
                  'from arm_pickup import ArmPickup'):
         if main.count(line) != 1:
@@ -25,8 +26,9 @@ def build_program(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', required=True, help='Verified XRP serial port, not the Coral port')
+    parser.add_argument('--line-version', choices=('standard', '9dec'), default='9dec')
     args = parser.parse_args()
-    program = build_program(Path(__file__).resolve().parent)
+    program = build_program(Path(__file__).resolve().parent, args.line_version)
     with serial.Serial(args.port, 115200, timeout=0.1, write_timeout=15) as port:
         port.write(b'\x03\x03')  # Interrupt the existing running program; no persistent file writes.
         time.sleep(0.5)
@@ -68,7 +70,7 @@ def main():
             port.write(b'\x04')
             if not ready.wait(20):
                 raise RuntimeError('XRP readiness not confirmed; do not start motion')
-            print('GRADE_C_READY,STOPPED: XRP controller started in RAM.')
+            print('GRADE_C_READY,STOPPED: XRP controller started in RAM; line version {}.'.format(args.line_version))
         except Exception:
             try:
                 port.write(b'\x03\x03')

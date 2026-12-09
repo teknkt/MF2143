@@ -17,6 +17,26 @@ actual program, servo clearance, direction, serial ports and stop mechanism.
   motor outputs, including recovery. The original source is preserved as
   `line_following_original_reference.py`. The sensor mapping, correction and
   recovery need physical verification; both-white may also mean a lost line.
+- `line_follow_9_december.py`: separate fast-poll front-sensor experiment. At
+  startup it holds still for 2 seconds, checks for excessive stationary IMU
+  drift and records the heading. Both sensors white commands forward. One
+  black and one white triggers slow continuous reverse until both sensors
+  read white, followed by a nominal one-degree IMU turn toward
+  the sensor that first detected black. The reverse stops with an error after
+  1 cm or a timeout if both sensors are not white. It records the initial
+  heading and uses yaw to measure the turn, but does not restore the initial
+  yaw. Forward motion is continuous while both sensors are white. The one-degree
+  turn is a target, not guaranteed physical motion: motor coast, timing,
+  encoder resolution and IMU drift can cause overshoot. This is not a
+  map of curved tape. It cannot
+  confirm the tape's lateral location from yaw or tell centered white from
+  lost white. The 300-division claim is unverified; the code uses XRPLib's
+  documented yaw-in-degrees convention until measured otherwise. Initial
+  orientation must be aligned with the straight reference. All threshold,
+  sensor mapping, motor signs, IMU scale and rotation sign require bench tests.
+  An inactive IMU during a turn, encoder stall, timeout, both-black reading,
+  prolonged uncertain readings or repeated failures stops the experiment.
+  No obstacle or rear-distance sensor is implemented.
 - `voice_control.py`: the existing `go`, `left`, `right`, and `down` XRP test
   actions, with timing and repeated-word lockout.
 - `communication.py`: receives bounded newline-delimited commands on XRP stdin.
@@ -42,6 +62,20 @@ same host environment; a typical launch, with verified device names, is:
 ```bash
 python host_bridge.py --coral-port /dev/ttyACM0 --xrp-port /dev/ttyACM1
 ```
+
+For a supervised test of the 9 December version, close the bridge and use the
+RAM loader with the verified XRP port, then restart the bridge:
+
+```bash
+python start_xrp.py --port /dev/ttyACM1 --line-version 9dec
+python host_bridge.py --xrp-port /dev/ttyACM1
+```
+
+Keep the robot still and aligned during reference capture, and stop if motion
+is unexpected. The first test should be wheels-raised with someone monitoring
+the physical stop. `follow` starts the experiment; `stop` ends it. The 9 December
+version is the default when `--line-version` is omitted. To select the previous
+Grade C controller instead, pass `--line-version standard` to `start_xrp.py`.
 
 The XRP begins stopped and disarmed. `voice` stops/disarms and displays KWS
 predictions without forwarding movement. After a heartbeat reply, `enable` allows
