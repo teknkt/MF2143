@@ -10,6 +10,8 @@ def main():
     parser.add_argument("--template", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dataset-path", required=True)
+    parser.add_argument("--dataset-prefix", default="basket", choices=("basket", "pressure_plate", "combined"))
+    parser.add_argument("--num-classes", type=int, default=1, choices=(1, 2))
     parser.add_argument(
         "--checkpoint-path",
         default="/tensorflow/models/research/learn_pet/ckpt/model.ckpt",
@@ -32,7 +34,7 @@ def main():
     learning_rate_scale = batch_size / 128
     config = args.template.read_text(encoding="utf-8")
     replacements = (
-        ("num_classes: 2", "num_classes: 1"),
+        ("num_classes: 2", f"num_classes: {args.num_classes}"),
         ("batch_size: 128", f"batch_size: {batch_size}"),
         (
             "learning_rate_base: 0.20000000298",
@@ -55,15 +57,15 @@ def main():
         ),
         (
             "DATASET_DIR_TO_CONFIGURE/pet_label_map.pbtxt",
-            f"{args.dataset_path}/basket_label_map.pbtxt",
+            f"{args.dataset_path}/{args.dataset_prefix}_label_map.pbtxt",
         ),
         (
             "DATASET_DIR_TO_CONFIGURE/pet_faces_train.record-?????-of-00010",
-            f"{args.dataset_path}/basket_train.record",
+            f"{args.dataset_path}/{args.dataset_prefix}_train.record",
         ),
         (
             "DATASET_DIR_TO_CONFIGURE/pet_faces_val.record-?????-of-00010",
-            f"{args.dataset_path}/basket_validation.record",
+            f"{args.dataset_path}/{args.dataset_prefix}_validation.record",
         ),
     )
     for old, new in replacements:

@@ -96,15 +96,15 @@ def main() -> None:
     parser.add_argument("--host", default="10.10.10.1", help="Coral USB IP address")
     parser.add_argument(
         "--label",
-        choices=("basket", "background"),
+        choices=("basket", "pressure_plate", "background"),
         required=True,
-        help="Whether basket 1 is visible in the captured image",
+        help="Visible target, or background when no target is present",
     )
     parser.add_argument(
         "--split",
-        choices=("train", "test"),
+        choices=("train", "validation", "test"),
         default="train",
-        help="Dataset split; test images are saved under data/test/",
+        help="Train uses the output root; validation/test use separate subfolders",
     )
     parser.add_argument("--count", type=int, default=20, help="Maximum captures")
     parser.add_argument(
@@ -124,7 +124,7 @@ def main() -> None:
     if args.count < 1:
         parser.error("--count must be at least 1")
 
-    split_dir = args.output if args.split == "train" else args.output / "test"
+    split_dir = args.output if args.split == "train" else args.output / args.split
     image_dir = split_dir / args.label
     image_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = split_dir / "manifest.csv"

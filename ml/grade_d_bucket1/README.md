@@ -1,5 +1,54 @@
 # Grade D basket-1 image collection
 
+## Live camera preview
+
+To watch the Coral camera yourself, with candidate basket boxes when running
+the detector, use the system Python (the Coral flashing venv lacks Tkinter):
+
+```bash
+cd /home/mahi/Documents/YEAR5/MF2143/Project/mf2143
+/usr/bin/python3 ml/grade_d_bucket1/view_coral_camera.py
+```
+
+The preview refreshes approximately once per second. It saves images only when
+you click **Save raw image**. Close the window or press Escape to stop. It also supports the
+camera-streaming firmware, without detection boxes. A candidate box is a model
+prediction, not a verified detection.
+
+The preview also estimates the candidate's image position: centre pixel,
+left/centred/right direction, signed horizontal/vertical offsets from camera
+centre, and bounding-box size as fractions of the frame. The centred band is
+40–60% of image width. White marks show camera centre; a green dot shows the
+candidate centre and a yellow line connects them. Image coordinates start at
+the top-left (x rightward, y downward). These are camera-view measurements, not
+robot/world coordinates or a distance estimate. Physical range needs known
+basket dimensions and camera calibration; camera mounting/orientation must be
+verified before using left/right for motor control. Missing detections or RPC
+errors clear the position estimate.
+
+### Retraining with the final camera mount
+
+Fix the camera at its intended height, angle, and rotation before collection.
+In the viewer, tick the final-mount checkbox, choose the visible scene
+(`basket`, `pressure_plate`, `both`, or `background`) and split, then save.
+Captures are unmodified camera pixels: preview boxes, dots, and crosshairs are
+not saved. They go into ignored `data/robot_mount/<split>/<scene>/` with a
+manifest recording the capture session. They do not overwrite existing data.
+
+Vary target distance, angle, lighting, and position across the whole image.
+Capture background distractions that currently cause false positives. Use
+different sessions/setups for validation and final test data, not adjacent
+frames of the same scene. Restart the viewer for a new session. Keep test data
+out of training and model tuning.
+
+These are **unreviewed captures**, not a training-ready dataset. Every visible
+target needs a reviewed bounding box (both targets in mixed scenes). Current
+detector predictions are not automatically used as annotations. The old basket
+dataset builder does not automatically ingest `data/robot_mount/`; annotation
+and a session-aware dataset merge are required before retraining. Preserve
+the deployed basket model until a replacement is validated. Image position
+estimation and physical distance calibration are separate from retraining.
+
 The selected trained Edge TPU model and continuous detector firmware are now
 preserved in [deployment/](deployment/README.md). Use that snapshot to restore
 the detector without retraining. Raw data and checkpoints remain ignored.

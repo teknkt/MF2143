@@ -1,0 +1,9 @@
+{
+  "checkpoint_step": 200,
+  "output_labels": {
+    "0": "basket1",
+    "1": "pressure_plate"
+  },
+  "size_bytes": 5403600,
+  "sha256": "0a711a4f6528f6c535e4316e347bc45d7962e52e38cbde3dbe678ea4f2cf85ff"
+}
