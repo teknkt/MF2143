@@ -2,8 +2,9 @@
 
 This separate integration prototype has an XRP `main.py` and small modules for
 the tested line-follower logic and keyword actions. **It can move the motors
-and servo if run on the XRP.** It is untested on the physical robot, does not
-yet implement Grade C and has not been uploaded. Do not copy it over an
+and servo if run on the XRP.** Earlier versions have run on the robot; the
+latest changes are not physically verified and do not yet implement Grade C.
+The XRP version used in tests runs from RAM. Do not copy it over an
 existing `main.py`; install and test it separately after checking the robot's
 actual program, servo clearance, direction, serial ports and stop mechanism.
 
@@ -11,21 +12,29 @@ actual program, servo clearance, direction, serial ports and stop mechanism.
 
 - `main.py`: XRP event loop, input polling and cleanup.
 - `mission.py`: stops on startup and coordinates exclusive drivetrain ownership.
-- `line_following.py`: stepwise adaptation of the current sensor-first, IMU
-  follower, now commanding positive wheel speed for forward travel, including
-  calibration, timeout, both-black stop, and recovery. The line steering sign
-  is provisional for the new sensor position and must be verified on hardware.
+- `line_following.py`: cooperative adaptation of the promising proportional,
+  PI follower, using negative wheel commands and swapped left/right
+  motor outputs, including recovery. The original source is preserved as
+  `line_following_original_reference.py`. The sensor mapping, correction and
+  recovery need physical verification; both-white may also mean a lost line.
 - `voice_control.py`: the existing `go`, `left`, `right`, and `down` XRP test
   actions, with timing and repeated-word lockout.
 - `communication.py`: receives bounded newline-delimited commands on XRP stdin.
 - `host_bridge.py`: computer-side Python/pyserial relay for the Coral KWS USB
-  output and XRP USB link. Type `arm`, `follow`, `stop`, or `quit` in its console.
+  output and XRP USB link. Type `voice`, `enable`, `arm`, `down`, `follow`, `stop`, or `quit`.
+  Omit `--coral-port` for XRP-only testing (voice recognition is unavailable).
+- `arm_pickup.py`: manually triggered, untested fast-lower, short-forward,
+  slow-raise pickup prototype. It does not check whether a bucket was secured.
 - `future_tasks.py`: explicit non-moving placeholders for bucket detection,
   pickup, pressure plate, and arrow/exit behavior.
 - `test_mission.py`: desktop simulated tests, not hardware validation.
 
-The host bridge requires two different ports and the **KWS** Coral firmware;
-the currently running bucket detector does not emit KWS `Prediction:` lines.
+The host bridge requires two different ports for simultaneous Coral/XRP use.
+The existing bucket-only and combined-object detector firmware do not emit KWS
+`Prediction:` lines. A new experimental combined vision-and-speech target is
+under `coral_combined/`; the flash tool reported completion, but its startup and
+both models have not been verified. Detector
+lines are displayed but do not yet trigger automatic pickup or plate actions.
 Start the bridge only after the XRP modules have been loaded in a safe,
 temporary test setup. It requires `pyserial` and both boards attached to the
 same host environment; a typical launch, with verified device names, is:
@@ -34,21 +43,50 @@ same host environment; a typical launch, with verified device names, is:
 python host_bridge.py --coral-port /dev/ttyACM0 --xrp-port /dev/ttyACM1
 ```
 
-The XRP begins stopped and disarmed. After a heartbeat reply, `arm` allows
+The XRP begins stopped and disarmed. `voice` stops/disarms and displays KWS
+predictions without forwarding movement. After a heartbeat reply, `enable` allows
 voice commands without starting line following; `follow` arms and starts line
 following and stationary sensor calibration. Recognized voice commands interrupt the
 follower and invoke the existing bounded movement; afterward the XRP remains
 stopped until another explicit `follow` command. `stop` stops and disarms
 after it reaches the XRP, and loss of heartbeat stops and disarms after
-three seconds. A new `arm` or `follow` is needed after a stop or link loss.
+three seconds. A new `enable` or `follow` is needed after a stop or link loss.
 The servo can remain at its last angle on link failure. The
 physical power switch is the immediate stop. This is a conservative default,
 not an implementation of autonomous mission transitions.
 
+For a supervised servo-only test with the arm clear, first `enable`, then `down`.
+`down` manually sends the same command as the recognized keyword: the servo
+commands 80 → 115 → 80 degrees with one-second intervals. This can move the
+arm immediately and does not check the actual starting position or clearance.
+The typed `arm` command instead starts the pickup test from the stopped state:
+command 115° immediately, wait 0.5 s, drive forward at -0.30 effort for 0.8 s,
+stop the wheels, then raise in 2° steps every 40 ms to 80°. Distance, physical
+direction, arm position and safe clearance are not measured. On stop or link
+loss, the servo remains at its last commanded angle.
+
+Line following is PI: sensor difference relative to a stationary baseline is
+multiplied by `KP = 3.0` and accumulated with `KI = 0.1`; the optional yaw
+proportional term (`YAW_KP = 0.08`) is currently disabled. There is no derivative. The integral
+contribution is limited to ±0.5 cm/s and blocked from growing into saturation;
+the combined correction is limited to ±1 cm/s. Base speed is 12 cm/s with the
+right-wheel target offset disabled for diagnosis. Every 0.5 s, the controller
+prints sensor readings (using the original left/right swap), calibrated
+baseline, yaw delta, controller terms, commanded and encoder-measured wheel
+speeds. The test stops if either wheel encoder moves less than 0.1 cm in
+1.5 seconds; this is a provisional limit, not obstacle detection. The fixed
+90-second and 45-degree straight-test cutoffs were removed for longer tracks.
+The yaw steering term is temporarily disabled pending stationary-drift and
+sign calibration, but yaw remains visible in logs and is used in recovery.
+Recovery uses left effort 0.18
+and right effort 0.20 for up to 5 seconds or 12° yaw, whichever occurs first.
+
 The existing KWS model recognizes `go`, `left`, `right`, `down`, and `unknown`.
-`go` uses positive effort (forward); `down` operates the servo, not reverse.
-There is no recognized `back` keyword in this model or bridge. The older
-reverse-driving line-following experiment remains unchanged as a reference.
+`go` uses -0.20 effort (forward according to the user's direction observation);
+`down` operates the servo, not reverse.
+There is no recognized `back` keyword in this model or bridge. Line following
+also uses negative speed; confirm the chassis direction during the next test.
+The older line-following experiment remains unchanged as a reference.
 
 ## Responsibilities and current status
 

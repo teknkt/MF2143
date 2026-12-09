@@ -4,9 +4,10 @@ LINK_TIMEOUT_MS = 3000
 
 
 class Mission:
-    def __init__(self, drive, line, voice, clock, report):
+    def __init__(self, drive, line, voice, clock, report, pickup=None):
         self.drive, self.line, self.voice = drive, line, voice
         self.clock, self.report = clock, report
+        self.pickup = pickup
         self.state = 'STOPPED'
         self.armed = False
         self.last_ping = None
@@ -16,6 +17,8 @@ class Mission:
     def stop(self):
         self.line.stop()
         self.voice.stop()
+        if self.pickup is not None:
+            self.pickup.stop()
         self.drive.set_speed(0, 0)
         self.drive.set_effort(0, 0)
         self.state = 'STOPPED'
@@ -38,6 +41,14 @@ class Mission:
                 self.report('GRADE_C_ARMED')
             else:
                 self.report('GRADE_C_REJECTED,ARM')
+        elif message == 'PICKUP':
+            if self.state != 'STOPPED' or not self.link_ok(now) or self.pickup is None:
+                self.report('GRADE_C_REJECTED,PICKUP')
+                return
+            self.armed = True
+            self.pickup.start(now)
+            self.state = 'PICKUP'
+            self.report('GRADE_C_STATE,PICKUP')
         elif message == 'FOLLOW_LINE':
             if self.state != 'STOPPED' or not self.link_ok(now):
                 self.report('GRADE_C_REJECTED,FOLLOW_LINE')
@@ -51,7 +62,7 @@ class Mission:
             if len(fields) != 3 or not fields[1].isdigit() or fields[2] not in ('go', 'left', 'right', 'down'):
                 return
             seq, word = fields[1], fields[2]
-            if (not self.armed or not self.link_ok(now) or self.state == 'VOICE' or seq == self.last_sequence or
+            if (not self.armed or not self.link_ok(now) or self.state in ('VOICE', 'PICKUP') or seq == self.last_sequence or
                     not self.voice.can_accept(now)):
                 self.voice.last_word_seen = now
                 self.report('KWS_TEST_REJECTED,{},{}'.format(seq, word))
@@ -77,6 +88,11 @@ class Mission:
             if self.voice.update(now):
                 self.state = 'STOPPED'
                 self.report('KWS_TEST_COMPLETE')
+                self.report('GRADE_C_STATE,STOPPED')
+        elif self.state == 'PICKUP':
+            if self.pickup.update(now):
+                self.stop()
+                self.report('PICKUP_COMPLETE,unverified')
                 self.report('GRADE_C_STATE,STOPPED')
         else:
             # Release the repeated-keyword latch while stopped.

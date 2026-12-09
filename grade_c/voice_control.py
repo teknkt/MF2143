@@ -1,12 +1,13 @@
 """Non-blocking version of the existing XRP keyword actuation test."""
 
 MOTOR_EFFORT = 0.18
+FORWARD_EFFORT = -0.20  # Negative effort is forward on the current robot.
 MOTION_MS = 3000
 COOLDOWN_MS = 5000
 RELEASE_QUIET_MS = 2500
-SERVO_START = 150
-SERVO_DOWN = 200
-SERVO_UP = 150
+SERVO_START = 80
+SERVO_DOWN = 115
+SERVO_UP = 80
 SERVO_WAIT_MS = 1000
 
 
@@ -41,7 +42,7 @@ class VoiceActions:
             self.raise_at = self.clock.ticks_add(now, SERVO_WAIT_MS * 2)
             self.busy_until = self.clock.ticks_add(now, SERVO_WAIT_MS * 3)
         else:
-            left, right = {'go': (MOTOR_EFFORT, MOTOR_EFFORT),
+            left, right = {'go': (FORWARD_EFFORT, FORWARD_EFFORT),
                            'left': (-MOTOR_EFFORT, MOTOR_EFFORT),
                            'right': (MOTOR_EFFORT, -MOTOR_EFFORT)}[word]
             self.drive.set_effort(left, right)

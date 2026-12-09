@@ -7,13 +7,15 @@ from communication import LineReceiver
 from line_following import LineFollower
 from mission import Mission
 from voice_control import VoiceActions
+from arm_pickup import ArmPickup
 
 
 def main():
     receiver = LineReceiver(sys.stdin, uselect)
-    line = LineFollower(drivetrain, reflectance, imu, time)
+    line = LineFollower(drivetrain, reflectance, imu, time, print)
     voice = VoiceActions(drivetrain, servo_one, time)
-    mission = Mission(drivetrain, line, voice, time, print)
+    pickup = ArmPickup(drivetrain, servo_one, time, print)
+    mission = Mission(drivetrain, line, voice, time, print, pickup)
     print('GRADE_C_READY,STOPPED')
     print('Send KWS_TEST_PING and FOLLOW_LINE to begin line following.')
     try:

@@ -13,8 +13,10 @@ the model that was observed running on the board.
 - The current source's output labels are `left`, `right`, `go`, `down`, and
   `unknown`; it rejects non-unknown predictions below a 0.50 confidence
   threshold.
-- For the Grade E command set, the robot should act only on the agreed
-  commands. `down` and `unknown` must not trigger movement.
+- The separate USB actuation experiment maps `down` to Servo 1, at the user's
+  request. `unknown` is not forwarded as an action. This test is not yet a
+  validated Grade E pickup implementation; the assignment's command rules and
+  safe arm angles remain to be verified.
 
 The CMake target is designed to be included as a subdirectory of the Coral
 Micro SDK's `examples` build. The SDK provides `add_executable_m7`, the linked
