@@ -52,6 +52,12 @@ class ApproachTests(unittest.TestCase):
         self.messages=[]
         self.approach=VisualApproach(self.drive,self.imu,self.clock,self.messages.append,self.profile)
 
+    def observe(self, target, now):
+        # A fresh decoded frame refreshes camera liveness in Controller.
+        # Model that boundary for tests calling the approach directly.
+        self.approach.last_camera_frame = now
+        return self.approach.observe(target, now)
+
     def complete_probe(self):
         self.approach.start(0,box())
         self.approach.observe(box(),200)
@@ -80,13 +86,13 @@ class ApproachTests(unittest.TestCase):
     def test_pulse_stops_on_deadline_and_frames_cannot_extend_it(self):
         self.approach.start(0)
         self.approach.observe(box(),200)
-        self.assertEqual(self.drive.commands[-1],('effort',.12,-.12))
+        self.assertEqual(self.drive.commands[-1],('effort',.20,-.20))
         self.approach.observe(box(),250)
-        self.assertEqual(self.approach.deadline,300)
+        self.assertEqual(self.approach.deadline,500)
         self.drive.left=.1;self.drive.right=-.1
-        self.assertIsNone(self.approach.update(300))
+        self.assertIsNone(self.approach.update(500))
         self.assertEqual(self.drive.commands[-1],('effort',0,0))
-        self.approach.observe(box(x=.4),400)  # Settling, no new pulse yet.
+        self.approach.observe(box(x=.4),600)  # Settling, no new pulse yet.
         self.assertFalse(self.approach.pulsing)
 
     def test_image_response_learns_either_steering_polarity(self):
@@ -94,21 +100,27 @@ class ApproachTests(unittest.TestCase):
             self.setUp();self.complete_probe()
             self.assertIsNone(self.approach.observe(box(x=observed_x),1000))
             self.assertEqual(self.approach.steering_response,response)
-            self.assertEqual(self.drive.commands[-1],('effort',.12*response,-.12*response))
+            self.assertEqual(self.drive.commands[-1],('effort',.20*response,-.20*response))
 
-    def test_inconclusive_turn_does_not_guess_steering(self):
+    def test_inconclusive_turn_retries_once_then_stops_without_guessing(self):
         self.complete_probe()
-        self.assertIn('inconclusive',self.approach.observe(box(),1000))
+        self.assertIsNone(self.approach.observe(box(),1000))
+        self.assertIsNone(self.approach.steering_response)
+        self.assertEqual(self.approach.calibration_attempts, 2)
+        self.assertEqual(self.drive.commands[-1], ('effort', .24, -.24))
+        self.drive.left=.2;self.drive.right=-.2;self.imu.angle=6
+        self.approach.update(1300)
+        self.assertIn('inconclusive',self.approach.observe(box(),1600))
         self.assertEqual(self.drive.commands[-1],('effort',0,0))
         self.assertFalse(self.approach.active)
 
     def test_camera_travel_turn_and_stall_limits_stop(self):
         for kind in ('camera','travel','turn','stall'):
             self.setUp();self.approach.start(0);self.approach.observe(box(),200)
-            if kind=='camera':now=2200
+            if kind=='camera':now=3000
             elif kind=='travel':self.drive.left=self.drive.right=41;now=220
             elif kind=='turn':self.drive.left=.1;self.imu.angle=13;now=220
-            else:now=300
+            else:now=500
             self.assertIsNotNone(self.approach.update(now),kind)
             self.assertFalse(self.approach.active)
             self.assertEqual(self.drive.commands[-1],('effort',0,0))
@@ -137,19 +149,27 @@ class ApproachTests(unittest.TestCase):
     def test_close_reach_requires_four_fresh_checks_and_never_approaches(self):
         target=box(x=.67,y=.745,w=.14,h=.18,score=.95)
         self.approach.start(0,target)
-        self.assertIsNone(self.approach.observe(target,200))
-        self.assertIsNone(self.approach.observe(target,300))
+        self.assertIsNone(self.observe(target,200))
+        self.assertIsNone(self.observe(target,300))
         self.assertEqual(self.approach.reach_hits,1)
-        self.assertIsNone(self.approach.observe(target,1200))
-        self.assertIsNone(self.approach.observe(target,2200))
-        self.assertEqual(self.approach.observe(target,3200),'pickup-ready')
+        self.assertIsNone(self.observe(target,1200))
+        self.assertIsNone(self.observe(target,2200))
+        self.assertEqual(self.observe(target,3200),'pickup-ready')
         self.assertTrue(all(l==r==0 for _,l,r in self.drive.commands))
 
-    def test_overshoot_and_target_jump_stop_without_reverse(self):
-        for target in (box(x=.67,y=.78,w=.17,h=.22,score=.95),box(x=.8)):
-            self.setUp();self.approach.start(0,box())
-            self.assertIsNotNone(self.approach.observe(target,200))
-            self.assertEqual(self.drive.commands[-1],('effort',0,0))
+    def test_target_jump_stops_without_reverse(self):
+        self.approach.start(0,box())
+        self.assertIsNotNone(self.observe(box(x=.8),200))
+        self.assertFalse(self.approach.active)
+        self.assertEqual(self.drive.commands[-1],('effort',0,0))
+
+    def test_oversized_target_never_moves_and_stops_after_repeated_evidence(self):
+        target=box(x=.67,y=.78,w=.17,h=.23,score=.95)
+        self.approach.start(0,target)
+        self.assertIsNone(self.observe(target,200))
+        self.assertIsNone(self.observe(target,1200))
+        self.assertIn('beyond pickup window',self.observe(target,2200))
+        self.assertTrue(all(l==r==0 for _,l,r in self.drive.commands))
 
     def test_controller_confirms_distant_target_then_down_aborts_turn(self):
         c,servo=self.controller()
@@ -169,7 +189,12 @@ class ApproachTests(unittest.TestCase):
         self.frame(c,4,4000,[])
         self.assertEqual(c.state,'APPROACH_BUCKET')
         self.assertEqual(self.drive.commands[-1],('effort',0,0))
-        self.clock.now=6001;c.prediction('unknown',.9,6001);c.update(6001)
+        # Missing camera frames and a live camera with no target have separate
+        # watchdogs; empty frames must never authorize a movement or pickup.
+        for seq,now in enumerate(range(5000,13001,1000),5):
+            self.frame(c,seq,now,[])
+            c.update(now)
+            self.assertTrue(all(l==r==0 for _,l,r in self.drive.commands))
         self.assertEqual(c.state,'DISARMED');self.assertFalse(self.approach.active)
 
     def test_controller_hands_over_to_stationary_pickup_after_reach(self):
@@ -183,8 +208,8 @@ class ApproachTests(unittest.TestCase):
         target=box(x=.645,y=.741,w=.161,h=.177,score=.801)
         self.assertTrue(eligible(target,self.profile))
         self.approach.start(0,target)
-        for now in (200,1200,2200):self.assertIsNone(self.approach.observe(target,now))
-        self.assertEqual(self.approach.observe(target,3200),'pickup-ready')
+        for now in (200,1200,2200):self.assertIsNone(self.observe(target,now))
+        self.assertEqual(self.observe(target,3200),'pickup-ready')
         self.assertTrue(all(l==r==0 for _,l,r in self.drive.commands))
         self.assertTrue(self.approach.accepts(dict(target,score=.762)))
         self.approach.stop()
@@ -194,6 +219,11 @@ class ApproachTests(unittest.TestCase):
     def test_tracked_confidence_dip_is_not_a_lost_bucket(self):
         self.approach.start(0,box())
         self.assertTrue(self.approach.accepts(box(score=.762)))
+        self.assertTrue(self.approach.accepts(box(score=.65)))
+        self.assertFalse(self.approach.accepts(box(score=.59)))
+        self.assertFalse(self.approach.accepts(box(x=.5,score=.65)))
+        self.assertFalse(eligible(box(score=.65), self.profile))
+        self.approach.stop()
         self.assertFalse(self.approach.accepts(box(score=.65)))
 
     def test_user_logged_close_sequence_reaches_arm_cycle(self):
@@ -229,7 +259,7 @@ class ApproachTests(unittest.TestCase):
 
     def test_final_handoff_completes_with_missing_bucket_not_missing_link(self):
         c,servo=self.final_controller()
-        self.assertEqual(self.drive.commands[-1],('speed',-2,-2))
+        self.assertEqual(self.drive.commands[-1],('effort',-.22,-.22))
         self.frame(c,8,7100,[])  # Occlusion after confirmed handoff does not steer.
         self.assertEqual(c.state,'FINAL_ADVANCE')
         self.drive.left=self.drive.right=-1
@@ -260,7 +290,7 @@ class ApproachTests(unittest.TestCase):
             elif fault=='yaw':self.imu.angle=6
             elif fault=='encoder':self.drive.left=float('nan')
             elif fault=='stall':now=7700
-            elif fault=='deadline':now=8800;self.drive.left=self.drive.right=-1
+            elif fault=='deadline':now=11000;self.drive.left=self.drive.right=-1
             else:self.drive.left=-.6
             c.prediction('unknown',.9,now);c.update(now)
             self.assertEqual(c.state,'DISARMED',fault)

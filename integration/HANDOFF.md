@@ -1,5 +1,30 @@
 # Current robot handoff
 
+## Current control rollback — single-sensor promising version
+
+The earlier UR-pickup/single-sensor return behavior is reconstructed at the
+user's request from saved source and the trial log that reached FOLLOW_LINE.
+Run with `--pickup-stop-cm 4`, matching that trial. This is not a byte-identical
+historical checkout. Camera-size ranging, extra final aiming, two-sensor
+sweeps and later steering/heading experiments are inactive.
+REPL recovery and host upload fixes are retained. Earlier sections below
+describe prior experiments; baseline return reliability is still unproven.
+
+## Completion-session entry points — 10 December 2026
+
+Use [DEMO.md](./DEMO.md) for the short Grade D test procedure. From the
+repository root, `python -m integration.demo check` performs an offline
+configuration/model check and USB enumeration without opening a board port.
+`preview` blocks motors/servo; `line --motion` and `pickup --motion` are
+RAM-only, physical-USER-armed runs of the existing controller. The launcher
+does not flash models, replace the saved boot program or upgrade libraries.
+
+The host suite passed 121 tests after reviewing obsolete expectations and
+adding button/stop, launcher and return-to-line checks. This is not a new
+physical validation. [The report draft](../report/REPORT.md) and
+[trial result sheet](../report/demo_results.csv) leave new physical results
+pending. The hardware setup/history below remains applicable.
+
 This is the working snapshot on branch `ML`, not a validated final mission.
 Pickup has succeeded in user trials; line following, drift correction and
 return-to-line still need physical evaluation. No tests were run for this

@@ -373,6 +373,13 @@ class VisualApproach:
         return None
 
     def forward_efforts(self,dl,dr,heading):
+        # Restore the small final-scoop split from the earlier sensor-return
+        # trial; later forward-heading polarity experiments are not active.
+        if self.sonar_active and self.sonar_arm_lowered:
+            trim=-.02
+            if self.profile.get('straight_feedback',False):trim+=.08*(dr-dl)
+            trim=max(-.04,min(.04,trim))
+            return -.22+trim,-.22-trim
         if not self.profile.get('straight_feedback',False):return -.22,-.22
         # Negative travel is camera/arm-forward on this proven setup. If R
         # travels farther (dr more negative), boost L and ease R. The measured

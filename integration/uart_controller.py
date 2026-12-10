@@ -101,6 +101,7 @@ class Controller:
         self.user_start_requested_at=None
         self.final_arm_lowered=False  # Reconfirm/re-lower on any later explicit trial.
         self.last_stop_time = self.clock.ticks_ms()
+        self.last_stop_reason=reason
         self.stop_generation = getattr(self, 'stop_generation', 0) + 1
         self.report('UART_STATE,DISARMED,' + reason)
 

@@ -1,0 +1,7 @@
+test,attempts,successes,wall_contacts,resets,voice_interventions,evidence_path,notes
+transport_preview,1,,,,,,User-supplied console excerpt: new PREVIEW runtime; DISARMED; fresh KWS and vision; excerpt ends before clean exit so completion is unconfirmed
+line_following,1,,,,,,User reports failure: sign +1 PI trial drifted about -28 degrees then stopped on both-black readings 0.765/0.742; KWS link stayed fresh; no voice takeover observed
+voice_takeover_and_stop,,,,,,,Not yet measured in this completion session
+automatic_basket1_pickup,,,,,,,Prior user trials reported pickup; fresh attempts still required
+return_to_line_with_bucket,,,,,,,Physical tape reacquisition and retention must be observed
+complete_grade_d_route,,,,,,,No end-to-end pass established in this completion session

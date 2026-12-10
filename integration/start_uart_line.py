@@ -4,6 +4,7 @@
 import argparse
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -71,8 +72,8 @@ def main():
                         help='Camera steers; bucket-facing ultrasonic controls approach and pickup distance; requires distance-calibration for arm alignment')
     parser.add_argument('--ultrasonic-facing-bucket',action='store_true',
                         help='Confirm the physical ultrasonic sensor faces the bucket/approach direction, not behind the robot')
-    parser.add_argument('--pickup-stop-cm',type=float,default=5,
-                        help='Ultrasonic face-to-object pickup threshold, 3–15 cm (default 5)')
+    parser.add_argument('--pickup-stop-cm',type=float,default=4,
+                        help='Ultrasonic face-to-object pickup threshold, 3–15 cm (restored sensor-return trial default 4)')
     parser.add_argument('--arm-stow-angle',type=float,default=None,
                         help='Mechanically safe raised angle for camera-clear approach; default is the profile up angle (80), not an assumed physical maximum')
     parser.add_argument('--arm-lower-before-cm',type=float,default=None,
@@ -204,7 +205,13 @@ def main():
         program_file=Path(scratch)/'uart_trial.py'
         program_file.write_text(program,encoding='utf-8')
         print('Streaming {} bytes from temporary host file into XRP RAM; saved main.py unchanged.'.format(len(program.encode('utf-8'))),flush=True)
-        subprocess.run([args.mpremote,'connect',args.port,'run',str(program_file)],check=True)
+        result = subprocess.run([args.mpremote,'connect',args.port,'run',str(program_file)])
+        if result.returncode:
+            print('XRP upload/run failed. If the error was "could not enter raw repl", the new program did not load.', flush=True)
+            print('Keep motor power off; run: {} -m integration.demo recover --port {}'.format(
+                sys.executable, args.port), flush=True)
+            print('Only after REPL_RECOVERED, rerun the motors-blocked preview. Saved main.py was not replaced.', flush=True)
+            raise SystemExit(result.returncode)
 
 
 if __name__ == '__main__':

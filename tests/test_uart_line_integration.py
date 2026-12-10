@@ -56,6 +56,9 @@ class UartIntegrationTests(unittest.TestCase):
         self.controller.button(True, 3050)
         self.controller.button(False, 3060)
         self.controller.button(False, 3110)
+        # USER is queued by the debouncer and consumed by the runtime tick.
+        self.clock.now = 3110
+        self.controller.update(3110)
 
     def test_fragmented_frames_and_debug_lines(self):
         decoder = Decoder()
@@ -79,10 +82,12 @@ class UartIntegrationTests(unittest.TestCase):
         self.assertEqual(self.controller.state, 'DISARMED')
         self.assertFalse(self.line.started)
 
-    def test_recent_speech_blocks_arming(self):
+    def test_recent_speech_blocks_terminal_but_not_explicit_user_start(self):
         self.controller.prediction('go', .99, 2900)
+        self.assertFalse(self.controller.start_following(3000, 'terminal'))
         self.arm()
-        self.assertEqual(self.controller.state, 'DISARMED')
+        self.assertEqual(self.controller.state, 'FOLLOW_LINE')
+        self.assertFalse(any(l or r for _, l, r in self.drive.commands))
 
     def test_arming_does_not_move_before_line_controller_runs(self):
         self.arm()
@@ -202,17 +207,21 @@ class UartIntegrationTests(unittest.TestCase):
         gate.set_speed(-3, -3); gate.set_effort(-.12, .12)
         self.assertTrue(all(left == right == 0 for _, left, right in self.drive.commands))
 
-    def test_both_white_pauses_then_faults(self):
+    def test_valid_both_white_warns_without_claiming_line_loss(self):
         sensors = Sensors()
-        line = LineFollower(self.drive, sensors, Imu(), self.clock)
+        messages = []
+        line = LineFollower(self.drive, sensors, Imu(), self.clock, messages.append)
+        line.check_stall = False  # This sensor-only simulation has no wheel plant.
         line.start(0)
         for i in range(25): line.update(i*20)
         line.update(500)
         self.assertEqual(self.drive.commands[-1], ('speed', -3.0, -3.0))
         sensors.left = sensors.right = .1
         self.assertIsNone(line.update(520))
-        self.assertEqual(self.drive.commands[-1], ('effort', 0, 0))
-        self.assertEqual(line.update(1120), 'reflectance below signal floor')
+        self.assertEqual(self.drive.commands[-1], ('speed', -3.0, -3.0))
+        self.assertIsNone(line.update(1120))
+        self.assertEqual(line.phase, 'follow')
+        self.assertTrue(any('LINE_WHITE_REGION' in m for m in messages))
 
     def test_stronger_starting_sensor_does_not_create_false_signal_loss(self):
         sensors, drive = Sensors(), Drive()
@@ -231,17 +240,52 @@ class UartIntegrationTests(unittest.TestCase):
         self.assertEqual(line.phase, 'follow')
         self.assertIsNone(line.low_signal_since)
 
-    def test_low_signal_timeout_starts_at_first_low_reading(self):
+    def test_white_warning_duration_starts_at_first_low_reading(self):
         sensors, drive = Sensors(), Drive()
         messages = []
         line = LineFollower(drive, sensors, Imu(), self.clock, messages.append)
+        line.check_stall = False
         line.start(0)
         for i in range(25): line.update(i*20)
         sensors.left = sensors.right = .1
         self.assertIsNone(line.update(1000))
         self.assertIsNone(line.update(1580))
-        self.assertEqual(line.update(1600), 'reflectance below signal floor')
-        self.assertTrue(any('LINE_SIGNAL_LOW' in m and 'floor=' in m for m in messages))
+        self.assertIsNone(line.update(1600))
+        self.assertEqual(line.low_signal_since, 1000)
+        self.assertTrue(any('LINE_WHITE_REGION' in m and 'white_ms=580' in m for m in messages))
+
+    def test_starting_over_tape_does_not_learn_permanent_steering_bias(self):
+        sensors = Sensors()
+        sensors.left, sensors.right = .25, .65
+        line = LineFollower(self.drive, sensors, Imu(), self.clock)
+        line.check_stall = False
+        line.start(0)
+        for i in range(25): line.update(i * 20)
+        self.assertEqual(line.baseline, 0)
+        sensors.left = sensors.right = .5
+        line.update(500)
+        self.assertEqual(self.drive.commands[-1], ('speed', -3.0, -3.0))
+
+    def test_pending_user_request_expires_without_link_and_never_auto_restarts(self):
+        self.controller.button(True, 1000)
+        self.controller.button(True, 1050)
+        self.assertTrue(self.controller.user_start_requested)
+        self.clock.now = 6050
+        self.controller.update(6050)
+        self.controller.prediction('unknown', .9, 6100)
+        self.controller.update(6100)
+        self.assertEqual(self.controller.state, 'DISARMED')
+        self.assertFalse(self.controller.user_start_requested)
+
+    def test_voice_stop_cancels_pending_user_request_before_link_returns(self):
+        self.controller.button(True, 1000)
+        self.controller.button(True, 1050)
+        self.clock.now = 1100
+        self.controller.prediction('down', .99, 1100)
+        self.controller.prediction('unknown', .9, 2000)
+        self.controller.update(2000)
+        self.assertEqual(self.controller.state, 'DISARMED')
+        self.assertFalse(self.controller.user_start_requested)
 
     def test_ram_loader_inlines_dependencies_and_defaults_to_preview(self):
         program = build_program()

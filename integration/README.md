@@ -1,5 +1,10 @@
 # Staged mission integration
 
+> **Short completion workflow:** [DEMO.md](./DEMO.md) provides the offline
+> check, motors-blocked preview and physical-USER-armed line/pickup commands.
+> [The report draft](../report/REPORT.md) separates recorded training evidence
+> from physical results that still need to be measured.
+
 ## Current shared robot setup
 
 Start with [the colleague handoff](./HANDOFF.md) for the current command,

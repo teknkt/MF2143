@@ -1,5 +1,165 @@
 # PI follower + KWS + bucket pickup: staged integration
 
+## CURRENT: earlier single-sensor promising behavior restored
+
+At the user's request, restore the behavior around the supplied trial
+`ed782818-48fc-4ef4-954a-b3b8d8c63ef3`: UR-based pickup with a 4 cm stand-off,
+down145/carry120/stow0, followed by the single-sensor tape return that reached
+`LINE_FOUND` then `FOLLOW_LINE`. No exact whole-project snapshot exists for
+that intermediate trial; its behavior is reconstructed from committed and
+backed-up source plus the recorded session changes, not falsely described
+as a byte-identical historical checkout or a validated complete mission.
+
+Near the saved line origin, either confirmed black sensor interrupts the
+reverse path. The earlier return-turn polarity is used until both readings
+are non-black and within 0.10 of each other for three stopped samples, then
+the original follower resumes. This has the original floor/centering ambiguity
+and return limitations; later two-sensor sweeps, sign learning, heading-assist,
+course steering, camera-size ranging, extra final aiming and recovery boosts
+are inactive. The small final-scoop effort split is restored as well.
+Model weights, measured camera references and unrelated project work remain
+unchanged. Host recovery/upload fixes and clear stop-reason logging are kept.
+The immediately preceding control files are backed up in
+`data/rollback_backups/20261210T041130Z/`. Runtime identifier:
+`CONTROL_RESTORE,single_sensor_promising`. No tests or robot runs performed.
+
+## Previous experiments — inactive after the sensor-return restore
+
+Current simple camera/UR combination requires at least two consistent
+in-budget UR echoes from the last three samples before committing range.
+If the aimed bucket has no usable echo, the existing stopped UR search is
+now enabled once: offsets +3,+6,-3,-6,0 degrees around the camera-aimed heading.
+Any accepted real range is projected back to that heading; the robot returns
+to it before forward travel. If no repeatable echo is found it resumes the
+line-follow fallback. Missing camera frames after commitment retain the
+heading/range. There is no OpenCV, model change, box-size distance fallback,
+fixed bucket location or cardboard requirement. These are unverified physical
+control changes, not proof that every echo belongs to the detected bucket.
+
+After the next trial still missed to the right, the floor profile explicitly
+reverses **forward approach heading effort only** with
+`approach_heading_effort_sign: 1`; the saved stationary/return gyro sign stays
+-1. This is a user-directed polarity trial, not a verified physical calibration.
+`APPROACH_STEER` logs actual/target yaw and wheel efforts for the next run.
+UR distance, stand-off, arm angles and return are unaffected by this override.
+
+Latest supplied run showed an approximately 10-degree approach heading
+error before lowering and return yaw error accumulating to 16 degrees while
+wheel positions individually reached their targets. Heading now takes
+priority over encoder-equality trim when approach error exceeds 2 degrees;
+effort remains at least 0.20 on the slower wheel during that correction.
+Return waypoints use average encoder travel plus recorded yaw, instead of
+individually stopping each wheel at its absolute target. A waypoint is not
+accepted until its recorded heading is restored. The existing distance,
+timeouts, heading limits and pickup sequence remain. No camera-range fallback,
+fixed aiming bias, final-aim gate or experimental return sweep was re-added.
+Runtime marker: `CONTROL_BASELINE,6803072+heading_priority`.
+
+After the rollback, the supplied baseline trial again hit the 45-degree
+cumulative turn limit from repeated stop-and-align pivots. One control
+change reintroduced is forward-course steering with `--straight-feedback`:
+initially align, then smooth matched camera bearings into the driving heading
+without stopping for routine image offsets. The existing bounded motor trim
+keeps both wheels commanded forward. Missing views retain the last course.
+UR still determines the distance; camera size never replaces it. The restored
+arm sequence, 5 cm stand-off and motion guards are unchanged. Return path
+tracking additionally uses the heading corrections described above.
+
+At the user's request, the control modules and floor-reach profile were
+initially restored byte-for-byte from `6803072`, the shared snapshot before the recent
+pickup and return experiments. Use UR stand-off **5 cm** for this baseline;
+angles remain down145/carry120/stow0. Host REPL recovery/upload improvements
+and unrelated camera/report work were retained. No board was started or
+flashed for the rollback. Current experimental files were backed up under
+`data/rollback_backups/20261210T032849Z/` before restoration.
+
+The failed run rejected a stable 31.63 cm UR measurement in favor of a
+16.88 cm camera estimate and lifted early. This camera-size fallback and its
+UR-veto rule are removed, along with the extra final-aim gate, aiming biases,
+and recent return sweeps/steering experiments. The earlier baseline's return
+limitations remain; restoration is not proof of a reliable complete mission.
+Except for the narrowly scoped course steering above, experiment notes below
+are historical, **not active behavior**.
+
+## Return fix: two-sensor midpoint and cold-calibration handoff
+
+Reviewed [the MF2143 open-source implementation](https://github.com/RuxandraTudose/MF2143_-XRP_Robot_Project/blob/main/main_anti_withlastlinefollowing.py)
+(`STATE_RETURN_TO_LINE` / `STATE_REALIGN_LINE`) and
+[official XRPLib sensor examples](https://open-stem.github.io/XRP_MicroPython/examples.html).
+The useful pattern is to stop return travel on either tape sensor and align
+using the other sensor's tape observation, not to infer the line solely from
+equal white readings. The external robot has different sensor mounting;
+its blocking loops, speeds, global yaw resets and signs are not copied.
+
+Return now stops its recorded path at the first confirmed black detection,
+records tape headings for both sensors during a local sweep (reversing the
+search if the first direction misses the second sensor), then turns to the
+midpoint between those headings. A settled balanced/non-black reading at
+that midpoint completes the handoff. A failed two-sided search stops rather
+than declaring bare floor to be the line. Overall return timeout, travel
+budget, invalid-feedback checks and USER stop remain active. This provides
+stronger evidence than the former one-sensor white-equality rule, but does
+not establish physical accuracy or remove the need for a matching track.
+
+The supplied log also exposed a concrete cold-start bug: if detection stops
+the initial follower before its 25 calibration samples finish, post-pickup
+`resume()` called `start()` and silently lost the learned steering sign,
+gyro assistance and slow-start settings. Those settings are now retained
+through the first complete calibration and applied before following resumes.
+`RETURN_LINE_CONFIG,two_sensor_midpoint_v2` identifies the updated runtime;
+`LINE_REJOIN` and `LINE_REJOIN_STEERING` confirm its handoff. No robot tests
+were run for these changes; pickup behavior is unchanged.
+
+## Camera plan when the offset ultrasonic beam misses
+
+Initial disarmed UR readings do not establish a bucket target. Camera
+acquisition establishes its arm-relative bearing and retains a calibrated
+size-based estimate with the encoder pose of that view. After alignment,
+a recent usable UR measurement is preferred only when it fits the travel
+budget and does not strongly disagree with that camera estimate. Background
+or missing UR readings now fall back to the camera plan instead of immediately
+abandoning the bucket. `CAMERA_DISTANCE_LOCK` identifies this path.
+
+The saved camera estimate is already gap to the arm's zero-gap pickup pose:
+do **not** subtract the UR stand-off again. Encoder travel since the saved
+view is subtracted; the committed endpoint cannot be extended by later sonar
+wall echoes. Missing boxes retain that endpoint and heading; matching fresh
+boxes continue to refine heading. The approximate camera plan requires the
+same mounted camera/bucket and the estimator's calibrated box-size bounds
+(including the existing limited trial extrapolation). If neither range
+source is usable, the existing line-follow fallback remains. This change
+does not establish camera-depth accuracy or prove bucket retention. No robot
+tests were run.
+
+## Arm-path alignment before the final scoop
+
+The floor-reach profile now applies a provisional 2-degree physical-left
+aiming offset (`approach_left_bias_deg`), using the recorded camera/gyro
+response rather than changing the saved range-calibration measurements.
+With straight feedback enabled, the controller stops before lowering the arm,
+turns to the remembered bucket course (within 1 degree), then lowers/settles
+and holds that course through the final forward steps. The former fixed
+final motor-effort turn bias is removed: lateral adjustment belongs before
+the scoop, not while engaging the handle. Rotational wheel travel remains
+part of the approach budget but does not reduce the remaining scoop distance.
+The alignment uses the existing bounded heading routine and reports
+`ALIGN_FOR_FINAL_STEPS` / `FINAL_AIM`. This is a trial correction, not a new
+physical calibration or proof of pickup alignment. No robot tests were run.
+
+## Remembered-course approach with straight feedback
+
+For `--ultrasonic-pickup --straight-feedback`, initial visual alignment is
+followed by forward encoder steps with steering toward a remembered bucket
+heading. The first usable ultrasonic range still locks the distance endpoint.
+Matched camera detections update the heading smoothly (35% of the difference,
+capped at 2 degrees per frame; jumps above 12 degrees are ignored). Missing
+camera detections retain the previous course and distance. Routine image
+offsets no longer stop forward travel for repeated opposite-wheel pivots.
+The final arm-down scoop, intentional final turn bias, endpoint and return
+sequence are unchanged. Motion guards remain; without a usable initial range,
+the existing no-range fallback still applies. These changes have not been
+physically tested. Earlier sections/logs describe superseded approaches.
+
 ## Latest run: biased steering and rejected near ultrasonic echo
 
 The supplied runs started with unequal reflectance readings (one difference

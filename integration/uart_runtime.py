@@ -183,19 +183,20 @@ def run(motion_enabled=False, duration_ms=60000, start_following=False, pickup_m
         print('Bucket pickup mode={}; down=STOP; go/left/right=500ms override.'.format(pickup_mode))
         if returner is not None:
             print('AFTER PICKUP: hold carry angle, reverse saved encoder path, restore line heading, confirm tape with front reflectance, resume line following. Front UR is not rear clearance.')
+            print('CONTROL_RESTORE,single_sensor_promising; earlier UR pickup + one-sensor return handoff; recent control experiments removed')
         if pickup_mode == 'monitor':
             print('VISION MONITOR ONLY: no detection can trigger motor or servo actions.')
         if pickup_mode == 'arm-only':
             print('STATIONARY PICKUP TRIAL: follows line until provisional reach window, then stops, lowers 115 and raises 80; no pickup drive. No automatic return to line.')
         if pickup_mode == 'approach-trial':
-            print('VISUAL APPROACH TRIAL: confirm distant bucket, calibrate steering with a short turn, then bounded stop-and-look pulses. No obstacle avoidance or automatic return to line.')
+            print('VISUAL APPROACH TRIAL: camera/recorded steering, then bounded approach. No obstacle avoidance. Automatic recorded-path return is enabled only when configured; see AFTER PICKUP above.')
             if pickup_profile.get('distance_pickup'):
                 if pickup_profile.get('single_detection_trial'):
                     print('SINGLE-DETECTION PICKUP: first plausible bucket -> STOP follower -> estimate distance -> LOWER -> encoder drive -> STOP -> LIFT. No confidence quorum, no visual alignment checks, no per-frame target requirement after commitment. Bucket must be on the calibrated straight arm path.')
                 elif pickup_profile.get('adaptive_pickup'):
                     if pickup_profile.get('ultrasonic_pickup'):
                         print('ULTRASONIC LOCKED PICKUP: arm stowed for camera, lock initial UR range minus {:.1f} cm. Lower/settle with {:.1f} cm travel remaining, finish scoop by locked encoders, STOP then LIFT. Arm occlusion cannot extend or shorten final scoop. No rear retreat.'.format(pickup_profile.get('pickup_stop_cm',5),pickup_profile.get('arm_lower_before_cm',3)))
-                        print('NO RANGE FALLBACK: record BUCKET_YAW, restore pre-detection line heading, resume saved line following. No extended sonar search or disarm solely for an unavailable initial range.')
+                        print('RESTORED PICKUP: camera aims, a usable UR range locks the encoder distance. No camera-size distance fallback, extra final-aim gate, forward-heading override or added UR sweep. No usable UR range uses the earlier line-heading fallback.')
                     else:
                         print('ADAPTIVE PICKUP: first plausible bucket stops follower and establishes range; align to arm path, then continue by encoders to the stored endpoint. New consistent boxes update remaining range; missing detections never pause committed travel. No 10-second confirmation wait, fixed extra centimetres or strong-score quorum. Lift at estimated endpoint; retention UNVERIFIED.')
                 else:
@@ -211,6 +212,8 @@ def run(motion_enabled=False, duration_ms=60000, start_following=False, pickup_m
         print('After an override: paused. Further voice nudges are allowed; no automatic line resume.')
         if motion_enabled and not standalone:
             print('ARMING WINDOW: 120 seconds; trial time begins only on first physical arming.')
+        print('UART_LINE_STARTED,mode={}; new runtime active, old buffered output is not this run'.format(
+            'POWERED' if motion_enabled else 'PREVIEW'))
         while True:
             now = time.ticks_ms()
             if trial_expired(time, now, started, first_armed, duration_ms, motion_enabled):
@@ -288,14 +291,20 @@ def run(motion_enabled=False, duration_ms=60000, start_following=False, pickup_m
                 if approach.sonar_raw is None:filtered='UNKNOWN'
                 locked_remaining=('NOT_LOCKED' if approach.sonar_locked_endpoint is None else
                                   '{:.2f}'.format(max(0,approach.sonar_locked_endpoint-getattr(approach,'travel',0))))
+                echo_status=approach.sonar_echo_status
+                if controller.state=='DISARMED':
+                    locked_remaining='INACTIVE'
+                    echo_status='INACTIVE'
                 print('BUCKET_RANGE,raw_cm={},filtered_cm={},stop_cm={:.1f},state={},travel_cm={:.2f},sensor_value={},locked_remaining_cm={},echo_status={}'.format(
                     raw,filtered,pickup_profile.get('pickup_stop_cm',5),controller.state,
-                    getattr(approach,'travel',0),approach.sonar_sensor_value,locked_remaining,approach.sonar_echo_status))
+                    getattr(approach,'travel',0),approach.sonar_sensor_value,locked_remaining,echo_status))
             if time.ticks_diff(now, last_log) >= 2000:
                 print('UART_LINK,{},state={},bytes={},predictions={},mode={}'.format(
                     'FRESH' if controller.link_ok(now) else 'STALE', controller.state,
                     byte_count, prediction_count, 'POWERED' if motion_enabled else 'PREVIEW'))
                 last_log = now
+                if controller.state=='DISARMED':
+                    print('UART_STOP,reason={}'.format(controller.last_stop_reason))
                 if vision_gate is not None:
                     print('VISION_LINK,{},framed_frames={},pickup_sequence_done={}'.format(
                         'FRESH' if last_vision_frame is not None and 0 <= time.ticks_diff(now,last_vision_frame) < 2500 else 'STALE',

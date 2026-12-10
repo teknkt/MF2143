@@ -1,5 +1,28 @@
 # MF2143 Project Progress
 
+## Completion-session update — 10 December 2026
+
+- Target: Grade D; no new final grade is claimed before physical demonstration.
+- Preserve the trained checkpoint-600 detector, existing KWS model and current
+  floor-reach hardware profile. Current arm settings are 145 down, 120 carry,
+  0 camera stow; older entries below are historical.
+- Existing implementation includes PI following, KWS takeover/STOP, visual
+  alignment, front-ultrasonic distance lock, pickup and encoder-path return
+  with reflectance confirmation. Pickup was reported successful in previous
+  user trials; reliable full-route operation remains unproven.
+- The updated host suite passed 121 tests. Changed expectations were reviewed
+  against the current code rather than restoring superseded robot behavior.
+- New [short demo launcher/procedure](./integration/DEMO.md),
+  [report draft](./report/REPORT.md) and
+  [physical result sheet](./report/demo_results.csv) are prepared.
+- This completion work did not flash firmware, upgrade installed libraries
+  or replace model weights. Other concurrent robot tuning must be physically
+  verified before a full-route success is claimed.
+- Outstanding: connected-host preflight, actual line/voice/pickup/return/full
+  route tests, video evidence, author details and deployed KWS training provenance.
+
+## Historical progress snapshot
+
 **Status date:** 3 December 2026
 
 **Platform:** Coral Dev Board Micro and XRP robot
