@@ -1,5 +1,96 @@
 # Combined bucket and pressure-plate detector
 
+## Close bucket / arm-occlusion retraining preparation
+
+Six additional raw bucket views were appended to annotation review on
+2026-12-09; all 54 image decisions are approved and the earlier 48 decisions
+are preserved. Existing class labels and validation assignments remain
+unchanged. The previous raw-save button blocked capture if the camera-mount
+checkbox was unticked; four more images were successfully saved after fixing
+that restriction. Raw training saving
+now works without that checkbox; an unreviewed sidecar records mount status.
+The checkbox remains required for confirmed pickup-reach calibration.
+
+Use **Save raw image**, including views where there is no prediction. Draw
+the bucket box manually during review; do not label a missed bucket frame as
+background. Include visible handle/body consistently, excluding the robot arm.
+Retain plate and background examples. Keep a separate capture session for
+validation of new viewpoints rather than randomly splitting near-identical
+frames. Existing brightness/contrast/saturation, crop and flip augmentation
+does not replace real arm-occluded examples or independent validation.
+
+Run `data/runs/20261209T175643_712730Z/` snapshots 79 training images and
+26 validation images, with 600 training steps and quantization delay 400.
+The six added close/occluded views are training examples, not independent
+validation. Training-view probe scores must not be presented as held-out
+accuracy.
+
+Training, export and compilation completed. Both checkpoints 522 and 600
+were compared as uncompiled UINT8 TFLite on CPU, using identical validation
+inputs and Pillow bilinear resizing. Checkpoint 522 had the better preliminary
+training-model validation result, but checkpoint **600** was selected for
+future board testing after exported-model comparison:
+
+| CPU UINT8 metric | Existing baseline | Checkpoint 522 | Selected checkpoint 600 |
+| --- | ---: | ---: | ---: |
+| Validation mAP@0.50 | 0.8291 | 0.8624 | 0.9630 |
+| Validation mAP@0.50:0.95 | 0.4852 | 0.5369 | 0.5584 |
+| Bucket validation AP@0.50 | 0.6581 | 0.9723 | 0.9260 |
+| Plate validation AP@0.50 | 1.0000 | 0.7525 | 1.0000 |
+| Added training views matched at score >=0.5, IoU >=0.5 | 2/6 | 5/6 | 6/6 |
+
+There are only two same-session plate validation examples. The candidate's
+known ceiling diagnostic returns both classes below score 0.5 (maximum
+0.3477), but this single image does not establish a general false-positive
+rate. The new-view probes are training images, not independent validation.
+
+Selected candidate:
+`data/runs/20261209T175643_712730Z/models/export_combined/combined_detector_edgetpu.tflite`
+(checkpoint 600, 5,403,600 bytes, SHA-256
+`1e99d55a38c9ddcc8903cb1a4e1e89632ac7660cf1fffbef53d5ba4b4d2ad8dd`).
+It compiles with 98/99 operations on TPU and CPU detection post-processing.
+Checkpoint 522 is preserved separately in the run's `models/export_step522/`.
+`candidate_comparison.json` records exact validation summaries, matched
+training-view scores, limitations and the preserved deployment/KWS hashes.
+
+At comparison time no firmware had been flashed, and neither tracked
+deployment model was replaced.
+On the six added training views, the selected candidate's matched CPU scores
+are about 0.60–0.80: none pass the existing automatic-pickup threshold of 0.85.
+That threshold and all motion gates remain unchanged. Actual Edge TPU image
+inference and confidence/size operating-point validation are required before
+enabling this candidate for automatic pickup; do not lower the threshold
+globally based on the training-view results alone.
+Later on-board powered logs supplied additional evidence for a **trial-profile
+only** pickup cutoff of 0.75, plus four stopped close-pose checks and shape
+bounds; the global default remains 0.85. See
+[the log-driven pickup changes](../../integration/BUCKET_PICKUP.md#latest-log-driven-fixes-and-bounded-verificationretry).
+This changes controller gating, not model weights or validation metrics.
+
+### Requested persistent flash
+
+The user subsequently requested flashing checkpoint 600. The combined
+`mission_vision_kws` firmware was rebuilt with the selected detector and the
+unchanged KWS model. Source and CMake-staged model hashes were checked before
+flashing Coral serial `092aa80e828fd0ce`. The persistent flashtool exited zero
+and reported transfer complete. The board then disconnected and did not
+re-enumerate on USB, so application startup, camera inference and KWS output
+were initially **unverified after this flash**. Following the physical
+USB/power reconnect, verification succeeded: model-info RPC returned the
+expected packaged hash, camera returned a 300x300 image and a bucket at
+score 0.875, and an 8-second Coral console sample contained 11 KWS predictions
+and 7 vision frames. A subsequent motors/servo-blocked XRP preview received
+both streams fresh. See the run's `post_flash_verification.json` and
+`post_flash_console.log`. Actual pickup has not yet been demonstrated.
+
+The run contains `persistent_flash.log`, `flash_status.json`,
+`firmware_build.log` and the previous SDK files in `flash_backup/`. The tracked
+deployment model in this repository is still the earlier baseline; the
+selected candidate was staged in the local SDK for this flash. The combined
+firmware now exposes its packaged detector SHA-256 through `get_detector_info`
+for the post-reconnect identity check. It is a build/package identifier, not
+an on-device filesystem hash calculation.
+
 ## Reliability investigation — ceiling false positive
 
 A confirmed ceiling-only frame exposed a false basket candidate. On that exact

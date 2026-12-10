@@ -1,0 +1,20 @@
+{
+  "mechanism_verified": false,
+  "servo_port": 1,
+  "down_angle": 115,
+  "up_angle": 80,
+  "approach_effort": -0.3,
+  "approach_ms": 800,
+  "zone": {
+    "cx_min": null,
+    "cx_max": null,
+    "cy_min": null,
+    "cy_max": null,
+    "height_min": null,
+    "height_max": null,
+    "width_min": null,
+    "width_max": null,
+    "aspect_min": null,
+    "aspect_max": null
+  }
+}

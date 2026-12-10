@@ -1,0 +1,32 @@
+{
+  "reference": {
+    "height": 0.07363699999999995,
+    "cx": 0.604823,
+    "cy": 0.504827,
+    "gap_cm": 22.0,
+    "image_size": [
+      300,
+      300
+    ],
+    "recorded_at_utc": "20261209T211838_709245Z",
+    "image": "reference_20261209T211838_709245Z.png",
+    "human_measured": true
+  },
+  "schema_version": 1,
+  "same_mount_and_bucket_confirmed": true,
+  "method": "gap_cm = A / normalized_full_bucket_box_height + B",
+  "note": "Experimental two-point estimate. Same bucket, same box convention, fixed camera. No actuation or automatic deployment.",
+  "pickup": {
+    "height": 0.17674999999999996,
+    "cx": 0.7085425000000001,
+    "cy": 0.7536965,
+    "gap_cm": 0,
+    "image_size": [
+      300,
+      300
+    ],
+    "recorded_at_utc": "20261209T212103_547468Z",
+    "image": "pickup_20261209T212103_547468Z.png",
+    "human_measured": true
+  }
+}

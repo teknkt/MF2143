@@ -21,6 +21,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run',type=Path,required=True)
     parser.add_argument('--diagnostic',type=Path)
+    parser.add_argument('--diagnostics',type=Path,nargs='*',default=[],
+                        help='Additional image probes; training views must not be reported as validation')
+    parser.add_argument('--output',type=Path,help='Save comparison separately without overwriting a baseline report')
     args=parser.parse_args()
     interpreter=tf.lite.Interpreter(model_path=str(args.run/'models/export_combined/combined_detector.tflite'))
     interpreter.allocate_tensors()
@@ -75,10 +78,19 @@ def main():
     summary={'model':'uncompiled UINT8 TFLite on CPU','validation_images':len(images),
              'resize':'Pillow bilinear to 300x300 for non-300px inputs',
              'mAP_50_95':float(evaluation.stats[0]),'mAP_50':float(evaluation.stats[1])}
+    summary['per_class']={}
+    for category,label in LABELS.items():
+        per_class=COCOeval(truth,truth.loadRes(predictions),'bbox')
+        per_class.params.catIds=[category+1]
+        per_class.evaluate();per_class.accumulate();per_class.summarize()
+        summary['per_class'][label]={
+            'mAP_50_95':float(per_class.stats[0]),'mAP_50':float(per_class.stats[1])}
     if args.diagnostic:
         summary['diagnostic_predictions']=infer(Image.open(args.diagnostic).convert('RGB'))
-    output=args.run/'models/export_combined/tflite_validation.json'
-    output.write_text(json.dumps({'summary':summary,'images':rows},indent=2)+'\n')
+    probes=[{'source':str(path),'predictions':infer(Image.open(path).convert('RGB'))}
+            for path in args.diagnostics]
+    output=args.output or args.run/'models/export_combined/tflite_validation.json'
+    output.write_text(json.dumps({'summary':summary,'images':rows,'diagnostic_images':probes},indent=2)+'\n')
     print(json.dumps(summary,indent=2))
 
 

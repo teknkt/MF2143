@@ -1,0 +1,32 @@
+{
+  "stationary_pickup_trial": true,
+  "user_confirmed_reachable_pose": true,
+  "mechanism_verified": false,
+  "ultrasonic_mount": "front",
+  "pickup_min_confidence": 0.55,
+  "servo_port": 1,
+  "down_angle": 145,
+  "up_angle": 120,
+  "camera_stow_angle": 0,
+  "arm_lower_before_cm": 3,
+  "return_to_line_after_pickup": true,
+  "steering_response": -1,
+  "gyro_turn_sign": -1,
+  "steering_pixels_per_degree": 0.01192,
+  "steering_calibration_source": "Reuse the sign and local camera/gyro gain observed in the supplied powered logs (STEERING_GEOMETRY 0.01192). Not a new hardware test or universal camera calibration.",
+  "approach_effort": 0,
+  "approach_ms": 0,
+  "zone": {
+    "cx_min": 0.692,
+    "cx_max": 0.742,
+    "cy_min": 0.758,
+    "cy_max": 0.808,
+    "height_min": 0.175,
+    "height_max": 0.21,
+    "width_min": 0.15,
+    "width_max": 0.19,
+    "aspect_min": 0.65,
+    "aspect_max": 1.05
+  },
+  "note": "SUPERVISED TRIAL ONLY. User reported successful pickup with down150/up120/stow0 and early arm lowering before final encoder steps. Camera reference bounds remain provisional, not measured mechanical tolerances. Ultrasonic mode locks a usable initial range and does not chase later wall echoes. Retention is not independently verified. After the arm cycle, return-to-line retraces saved encoder poses and requires reflectance tape evidence before resuming the saved follower. Original arm-only profile preserved."
+}

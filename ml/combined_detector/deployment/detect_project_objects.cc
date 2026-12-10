@@ -36,6 +36,10 @@
 // Output IDs: 0=basket1, 1=pressure_plate. Returns up to five candidates.
 // Build/flash from the Coral SDK as example detect_project_objects.
 
+#ifndef PROJECT_DETECTOR_MODEL_SHA256
+#define PROJECT_DETECTOR_MODEL_SHA256 "unrecorded"
+#endif
+
 namespace coralmicro {
 namespace {
 constexpr char kModelPath[] =
@@ -48,8 +52,9 @@ SemaphoreHandle_t detection_mutex = nullptr;
 bool tpu_led_enabled = false;
 
 void DetectorInfoRpc(struct jsonrpc_request* r) {
-  jsonrpc_return_success(r, "{%Q:%Q,%Q:%s}", "model", "combined_detector",
-                         "tpu_led_enabled", tpu_led_enabled ? "true" : "false");
+  jsonrpc_return_success(r, "{%Q:%Q,%Q:%s,%Q:%Q}", "model", "combined_detector",
+                         "tpu_led_enabled", tpu_led_enabled ? "true" : "false",
+                         "packaged_model_sha256", PROJECT_DETECTOR_MODEL_SHA256);
 }
 
 bool DetectFromCamera(tflite::MicroInterpreter* interpreter, int model_width,
@@ -121,6 +126,17 @@ void DetectRpc(struct jsonrpc_request* r) {
       "detections", detections.c_str());
 }
 
+void EmitVisionFrame(const std::vector<tensorflow::Object>& results) {
+  static unsigned long sequence = 0;
+  std::string frame = "{\"seq\":" + std::to_string(++sequence) + ",\"detections\":[";
+  for (size_t i = 0; i < results.size(); ++i) {
+    if (i) frame += ",";
+    frame += DetectionJson(results[i]);
+  }
+  frame += "]}";
+  printf("VISION_FRAME,%s\r\n", frame.c_str());
+}
+
 void DetectConsole(tflite::MicroInterpreter* interpreter) {
   auto* input_tensor = interpreter->input_tensor(0);
   int model_height = input_tensor->dims->data[1];
@@ -131,8 +147,10 @@ void DetectConsole(tflite::MicroInterpreter* interpreter) {
   if (DetectFromCamera(interpreter, model_width, model_height, &results,
                        &image)) {
     if (results.empty()) {
+      EmitVisionFrame(results);
       printf("No detection\r\n");
     } else {
+      EmitVisionFrame(results);
       for (const auto& result : results) {
         printf("Detection: %s -- %s\r\n", ClassName(result.id),
                tensorflow::FormatDetectionOutput({result}).c_str());

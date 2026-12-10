@@ -1,0 +1,24 @@
+{
+  "stationary_pickup_trial": true,
+  "user_confirmed_reachable_pose": true,
+  "mechanism_verified": false,
+  "pickup_min_confidence": 0.75,
+  "servo_port": 1,
+  "down_angle": 115,
+  "up_angle": 80,
+  "approach_effort": 0,
+  "approach_ms": 0,
+  "zone": {
+    "cx_min": 0.64,
+    "cx_max": 0.71,
+    "cy_min": 0.71,
+    "cy_max": 0.78,
+    "height_min": 0.16,
+    "height_max": 0.20,
+    "width_min": 0.12,
+    "width_max": 0.175,
+    "aspect_min": 0.65,
+    "aspect_max": 0.95
+  },
+  "note": "SUPERVISED TRIAL ONLY. Reach reference cx~0.670, cy~0.743, width~0.14, height~0.18. The close-view log showed widths up to 0.164 and scores 0.75–0.848, so this trial uses width_max 0.175 and confidence 0.75 plus repeated stopped-frame checks. Tolerances remain provisional, not measured mechanical limits. No timed drive within the arm cycle, no guaranteed pickup success, no return to line. Full auto mode intentionally rejects this unverified profile."
+}
